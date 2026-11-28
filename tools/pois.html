@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><pre id="o"></pre>
+<script type="module">
+// Lists every map's named places (for writing scripted scenes).
+import { MAPS } from '../js/pixel/maps/index.js';
+const out = [];
+for (const [id, m] of Object.entries(MAPS)) {
+  out.push(`${id} start=${m.start || '-'} arrive=${m.arrive || '-'}: ` + Object.entries(m.pois || {}).map(([k, p]) => `${k}${p.label ? '(' + p.label + ')' : ''}`).join(', '));
+}
+for (const l of out) console.log('AT| ' + l);
+console.log('AT| DONE');
+document.getElementById('o').textContent = out.join('\n');
+</script>

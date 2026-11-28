@@ -1,0 +1,94 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Lanternfall audio test</title>
+<style>
+  body { background:#14121a; color:#ddd; font:15px/1.35 monospace; margin:16px; }
+  .bad { color:#ff7a6a } .ok { color:#8fdc8f } .dim { color:#888 }
+</style>
+<pre id="out">running...</pre>
+<script type="module">
+// ?part=songs (compile + render) | amb | sfx | all     &render=0 skips song rendering     &only=a,b limits songs
+import { AudioEngine, Channel } from '../js/audio/engine.js';
+import { SongPlayer, compile } from '../js/audio/score.js';
+import { ALL_SONGS } from '../js/audio/songs.js';
+import { AmbScene, RECIPES, INDOORS } from '../js/audio/ambience.js';
+import { playSfx, SFX_NAMES } from '../js/audio/sfx.js';
+
+const q = new URLSearchParams(location.search);
+const part = q.get('part') || 'songs';
+const out = document.getElementById('out');
+const lines = [];
+const log = (s, cls = '') => { console.log('AT| ' + s); lines.push(cls ? `<span class="${cls}">${s}</span>` : s); out.innerHTML = lines.join('\n'); };
+const pad = (s, n = 16) => String(s).padEnd(n);
+
+async function render(sec, setup) {
+  const sr = 22050, ctx = new OfflineAudioContext(2, Math.ceil(sr * sec), sr);
+  const eng = new AudioEngine(ctx).init();
+  setup(eng);
+  eng.advance(sec);
+  const buf = await ctx.startRendering();
+  let peak = 0, sum = 0, n = 0, nan = 0;
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < d.length; i++) { const v = d[i]; if (!Number.isFinite(v)) { nan++; continue; } peak = Math.max(peak, Math.abs(v)); sum += v * v; n++; }
+  }
+  return { peak, rms: Math.sqrt(sum / Math.max(1, n)), nan };
+}
+const fmt = r => `${r.peak.toFixed(2)} ${r.rms.toFixed(3)}${r.nan ? ' NaN!' : ''}`;
+
+async function songs() {
+  let warnTotal = 0;
+  log('song             bars  secs  events  warnings');
+  for (const [k, s] of Object.entries(ALL_SONGS)) {
+    let c;
+    try { c = compile(s); } catch (e) { log(`${pad(k)} COMPILE ERROR ${e.message}`, 'bad'); warnTotal++; continue; }
+    warnTotal += c.warn.length;
+    log(`${pad(k)} ${String(s.bars).padStart(4)} ${c.len.toFixed(1).padStart(5)} ${String(c.events.length).padStart(7)}  ${c.warn.length || '-'}`, c.warn.length ? 'bad' : 'ok');
+    for (const w of c.warn) log('   ' + w, 'bad');
+  }
+  log(`\n${warnTotal} warnings total\n`, warnTotal ? 'bad' : 'ok');
+  if (q.get('render') === '0') return;
+  const only = q.get('only');
+  log('render 4s from the start and from the middle:  peak rms');
+  for (const [k, s] of Object.entries(ALL_SONGS)) {
+    if (only && !only.split(',').includes(k)) continue;
+    try {
+      const L = compile(s).len;
+      const a = await render(4, e => new SongPlayer(e, s, 'music', { at: 0 }));
+      const b = await render(4, e => new SongPlayer(e, s, 'music', { at: -L * 0.55 }));
+      const bad = a.nan || b.nan || a.peak > 1 || b.peak > 1 || Math.max(a.rms, b.rms) < 0.008;
+      log(`${pad(k)} ${fmt(a)}   ${fmt(b)}`, bad ? 'bad' : 'ok');
+    } catch (e) { log(`${pad(k)} RENDER ERROR ${e.message}`, 'bad'); }
+  }
+}
+async function amb() {
+  log('\nambience (6s, night / day, then storm):  peak rms');
+  for (const [k, r] of Object.entries(RECIPES)) {
+    try {
+      const mk = (time, weather) => e => new AmbScene(e, r, { time, weather, fadeIn: 0.01, indoors: INDOORS.has(k) });
+      const a = await render(6, mk('night', 'clear')), b = await render(6, mk('day', 'clear')), c = await render(6, mk('night', 'storm'));
+      const bad = [a, b, c].some(x => x.nan || x.peak > 1) || Math.max(a.rms, b.rms) < 0.002;
+      log(`${pad(k)} ${fmt(a)}   ${fmt(b)}   ${fmt(c)}`, bad ? 'bad' : 'ok');
+    } catch (e) { log(`${pad(k)} AMB ERROR ${e.message}`, 'bad'); console.error(e); }
+  }
+}
+async function sfx() {
+  log('\nsound effects (3s):  peak rms');
+  const row = [];
+  for (const k of SFX_NAMES) {
+    try {
+      const r = await render(3, e => { const ch = new Channel(e, e.buses.sfx, 1); playSfx(e, ch, k); });
+      const bad = r.nan || r.peak > 1 || (r.peak < 0.01 && k !== 'nod');
+      log(`${pad(k)} ${fmt(r)}`, bad ? 'bad' : 'ok');
+    } catch (e) { log(`${pad(k)} SFX ERROR ${e.message}`, 'bad'); }
+  }
+}
+(async () => {
+  try {
+    if (part === 'songs' || part === 'all') await songs();
+    if (part === 'amb' || part === 'all') await amb();
+    if (part === 'sfx' || part === 'all') await sfx();
+  } catch (e) { log('FATAL ' + e.message, 'bad'); }
+  log('DONE');
+})();
+</script>

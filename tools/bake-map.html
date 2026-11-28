@@ -1,0 +1,15 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>bake map</title></head>
+<body><pre id="log">working</pre><pre id="out"></pre>
+<script type="module">
+  // Paints the detailed world map and puts it in the page as a PNG data URL; tools/bake-map.ps1
+  // reads it out and saves assets/map/aldermere.png.
+  import { overworldHDCanvas } from '../js/pixel/overworld-hd.js';
+  const log = document.getElementById('log');
+  try {
+    const t0 = performance.now();
+    const c = overworldHDCanvas();
+    document.getElementById("out").textContent = c.toDataURL('image/png');
+    log.textContent = 'BAKED ' + Math.round(performance.now() - t0) + 'ms';
+  } catch (e) { log.textContent = 'ERROR ' + (e.stack || e); }
+</script></body></html>

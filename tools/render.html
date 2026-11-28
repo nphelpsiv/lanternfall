@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Lanternfall asset renderer</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap">
+<style>
+  html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+  // Renders one asset at 1920x1080. Usage: render.html?asset=forest_glade | tavern | map | map_pins
+  import { paintScene } from '../js/art/scenes.js';
+  import { paintOverworld } from '../js/art/overworld.js';
+  import { renderPreview, renderSpriteSheet } from '../js/pixel/preview.js';
+  import { buildOverworld, drawOverworld, drawMapOverlay } from '../js/pixel/overworld.js';
+  const asset = new URLSearchParams(location.search).get('asset') || 'forest_glade';
+  const ctx = document.getElementById('c').getContext('2d');
+  const t0 = performance.now();
+  try {
+    if (asset === 'pixmap') { drawOverworld(buildOverworld(), ctx); await document.fonts.load('600 30px "Pixelify Sans"').catch(() => {}); drawMapOverlay(ctx); }
+    else if (asset === 'sprites') renderSpriteSheet(ctx);
+    else if (asset.startsWith('iso_')) renderPreview(asset.slice(4), ctx);
+    else if (asset === 'map') paintOverworld(ctx, { pins: false });
+    else if (asset === 'map_pins') paintOverworld(ctx, { pins: true });
+    else paintScene(asset, ctx);
+    document.title = 'done ' + Math.round(performance.now() - t0) + 'ms';
+  } catch (e) {
+    ctx.fillStyle = '#300'; ctx.fillRect(0, 0, 1920, 1080);
+    ctx.fillStyle = '#fff'; ctx.font = '28px monospace';
+    String(e.stack || e).split('\n').forEach((l, i) => ctx.fillText(l, 40, 60 + i * 36));
+  }
+</script>
+</body>
+</html>

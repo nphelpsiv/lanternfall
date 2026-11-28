@@ -1,0 +1,10 @@
+# save games and settings (includes your Claude API key) stay on this computer
+saves/
+# screenshots made while developing
+assets/preview/
+# editor / OS clutter
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

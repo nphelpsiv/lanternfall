@@ -1,0 +1,95 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Lanternfall stage test</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap">
+<style>
+  html, body { margin: 0; background: #000; overflow: hidden; }
+  #wrap { position: relative; width: 1920px; height: 1080px; }
+  canvas { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; image-rendering: pixelated; }
+  #info { position: absolute; left: 10px; top: 8px; color: #fff; font: 16px monospace; text-shadow: 0 0 3px #000; white-space: pre; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c"></canvas><canvas id="o"></canvas><div id="info"></div></div>
+<script type="module">
+  // Usage: stage-test.html?scene=walk|fx|nav&t=2.5&time=night&weather=clear
+  import { Stage } from '../js/engine/stage.js';
+  import { TAVERN } from '../js/pixel/maps/tavern.js';
+  import { mapFor } from '../js/pixel/maps/index.js';
+  const q = new URLSearchParams(location.search);
+  const scene = q.get('scene') || 'fx', T = +(q.get('t') || 3);
+  const info = document.getElementById('info');
+  try {
+    await await document.fonts.load('700 20px "Pixelify Sans"').catch(() => {}); await document.fonts.load('600 20px "Pixelify Sans"').catch(() => {});
+    const st = new Stage(document.getElementById('c'), document.getElementById('o'));
+    st.setLocation(mapFor(q.get('map') || 'hh_tavern') || TAVERN, { time: q.get('time') || 'night', weather: q.get('weather') || 'clear' });
+    const heroes = [
+      { id: 'h1', name: 'Bram', hero: { race: 'human', cls: 'knight', hair: 'brown', color: '#eea43c' } },
+      { id: 'h2', name: 'Lyra', hero: { race: 'elf', cls: 'mage', hair: 'silver', hairStyle: 'long', color: '#89b3db' } },
+      { id: 'h3', name: 'Grub', hero: { race: 'orc', cls: 'rogue', hair: 'black', color: '#81a853' } },
+      { id: 'h4', name: 'Wisp', hero: { race: 'banshee', cls: 'healer', hair: 'white', hairStyle: 'long', color: '#d47d95' } },
+    ];
+    for (const h of heroes) st.addEntity({ ...h, at: st.def.start || 'rug' });
+    const OTHER = q.get('map') && q.get('map') !== 'hh_tavern';
+    if (!OTHER) {
+    st.addEntity({ id: 'mabel', kind: 'innkeeper', name: 'Mabel', at: 'behind_bar' });
+    st.addEntity({ id: 'brute', kind: 'drunk_warrior', name: 'Torvald', at: 'door' });
+    st.addEntity({ id: 'bard', kind: 'bard', at: 'stage' });
+    st.addEntity({ id: 'stranger', kind: 'hooded_stranger', at: 'balcony' });
+    st.addEntity({ id: 'cat', kind: 'cat', at: { x: 1.9, y: 4.6 } });
+    st.addEntity({ id: 'rat', kind: 'rat', at: 'corner' });
+    }
+    st.setMarker('h2');
+
+    const sched = [];   // [time, fn]
+    const at = (t, fn) => sched.push([t, fn]);
+    if (q.get('map') && q.get('map') !== 'hh_tavern') { /* just show the map with the party */ }
+    else if (scene === 'walk') {
+      at(0.1, () => { st.moveTo('h1', 'bar'); st.moveTo('h2', 'bar'); st.moveTo('h3', 'stairs'); st.moveTo('h4', 'balcony'); st.moveTo('rat', 'fireplace', { run: true }); });
+      at(0.2, () => st.moveTo('stranger', 'room_2'));
+      at(0.5, () => st.emote('mabel', 'heart'));
+      at(1.0, () => st.setSpeaker('mabel'));
+    } else if (scene === 'fx') {
+      at(0.1, () => { st.moveTo('h1', 'brute'); st.moveTo('h3', 'table_fire'); });
+      at(0.3, () => st.emote('brute', 'anger'));
+      at(1.4, () => { st.anim('h2', 'cast', 'brute'); st.effect('fire', 'brute', 'h2'); });
+      at(2.0, () => { st.anim('brute', 'hurt'); st.floatText('brute', '-3', '#ff8a5c'); });
+      at(2.1, () => { st.anim('h4', 'cast', 'h1'); st.effect('heal', 'h1'); st.floatText('h1', '+2', '#9be37a'); });
+      at(2.3, () => { st.anim('h1', 'attack', 'brute'); st.effect('slash', 'brute'); });
+      at(2.4, () => { st.effect('music', 'bard'); st.emote('bard', 'note'); st.setSpeaker('brute'); });
+      at(2.6, () => st.effect('shield', 'h3'));
+    } else if (scene === 'nav') {
+      // draw the walkable grid
+    }
+    const times = [];
+    const dt = 1 / 30;
+    let tt = 0;
+    while (tt < T) {
+      for (const s of sched) if (!s.done && s[0] <= tt) { s.done = true; s[1](); }
+      st.update(dt); tt += dt;
+      const a = performance.now(); st.render(); times.push(performance.now() - a);
+    }
+    if (scene === 'nav') {
+      const g = document.getElementById('o').getContext('2d');
+      const nav = st.nav;
+      for (let j = 0; j < nav.ny; j++) for (let i = 0; i < nav.nx; i++) {
+        const [x, y] = nav.centre(i, j);
+        const k = j * nav.nx + i;
+        const [sx, sy] = st.iso.p(x, y, nav.h[k]);
+        if (nav.ok[k]) { g.fillStyle = 'rgba(80,255,120,0.5)'; g.fillRect(sx * 2 - 1, sy * 2 - 1, 2, 2); } else { g.fillStyle = '#ff2040'; g.fillRect(sx * 2 - 4, sy * 2 - 3, 8, 6); }
+      }
+    }
+    times.sort((a, b) => a - b);
+    const avg = times.reduce((a, b) => a + b, 0) / times.length;
+    const msg = `build ${st.buildMs.toFixed(0)}ms | frame avg ${avg.toFixed(1)}ms  median ${times[times.length >> 1].toFixed(1)}ms  p95 ${times[(times.length * 0.95) | 0].toFixed(1)}ms | parts ${st.fx.parts.length}`;
+    if (q.get('info') !== '0') info.textContent = msg;
+    document.title = msg;
+  } catch (e) {
+    info.textContent = String(e.stack || e);
+    document.title = 'ERR ' + e;
+  }
+</script>
+</body>
+</html>
